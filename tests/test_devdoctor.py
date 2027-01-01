@@ -56,6 +56,12 @@ class DevDoctorTests(unittest.TestCase):
         self.assertFalse(run.call_args.kwargs["shell"])
         self.assertEqual(run.call_args.kwargs["timeout"], 3)
 
+    def test_windows_git_version_format(self):
+        with patch("devdoctor.core.candidates", return_value=[sys.executable]), patch("devdoctor.core.subprocess.run", return_value=subprocess.CompletedProcess([], 0, b"git version 2.52.0.windows.1\r\n")):
+            result = inspect_tool(Tool("Git", ("git",)), [], True)
+            self.assertEqual(result.status, "present")
+            self.assertIn("2.52.0", result.detail)
+
     def test_failed_version_redacted(self):
         with patch("devdoctor.core.candidates", return_value=[sys.executable]), patch("devdoctor.core.subprocess.run", return_value=subprocess.CompletedProcess([], 1, b"password=secret")):
             result = inspect_tool(Tool("Python", ("python",)), [], True)

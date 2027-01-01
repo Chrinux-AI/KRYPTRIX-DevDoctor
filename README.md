@@ -76,48 +76,11 @@ as unknown, not guessed. Manifest parsing is bounded to 1 MiB per file and
 does not run scripts or install packages. Lockfile presence is not proof of
 dependency integrity. This is not a dependency vulnerability scanner.
 
-## File Inspector (v0.3.0)
+## Windows detection update (v0.2.2)
 
-Inspect an explicitly selected folder for identical file contents, independent
-of the developer environment diagnostics.
-
-```powershell
-py -3 -m devdoctor --files "$HOME\Downloads" --dashboard
-```
-
-Click **Start file inspection**. The dashboard enumerates files and folders,
-groups by byte size, and streams SHA-256 hashes for same-size candidates.
-Different names may match; identical names or sizes alone do not qualify.
-It reports duplicate groups, suggested keep paths, extra copies, logical
-duplicate bytes, and inaccessible/changed files. The saved reports are
-under `devdoctor-logs/file-inspector/` by default; they contain PRIVATE
-relative filenames and hashes, not contents or absolute source paths.
-The search display is bounded; export JSON for the complete report.
-
-For a separate review destination, choose it explicitly at launch:
-
-```powershell
-py -3 -m devdoctor --files "$HOME\Downloads" --copy-to "$HOME\DevDoctor-Review" --dashboard
-```
-
-After a complete scan, review the report and click **Copy extra duplicates**;
-confirm the dialog. This copies extra members only into a new uniquely named
-review batch, preserving their relative directory structure and verifying
-the copied bytes against the scanned SHA-256 hash. It does not move, delete,
-overwrite or automatically clean files. Copying increases disk usage;
-review the available space first. The first path in each group is a suggested
-keep path, not a deletion recommendation. A separate copy log records
-verified and failed attempts.
-
-File Inspector skips links, Windows reparse points, hard-link aliases,
-special files and other-device directories. Runs are bounded to 100,000
-files/folders each and 50 GiB of planned same-size hashing; partial results
-are explicitly labeled and cannot trigger review copying. Files that change
-or cannot be read are reported. Scan only directories you control, preferably
-a stable tree; this is not a snapshot or protection against hostile concurrent
-filesystem changes. It does not perform fuzzy matching, similarity scoring,
-malware analysis or file recovery. Log files and copy batches should remain
-private and neither are uploaded. Use a review folder outside the source.
+Git for Windows version strings such as `2.52.0.windows.1` are now recognized.
+A missing tool means it was not discovered on PATH, not necessarily that it
+is uninstalled. Review the existing installation before adding or reinstalling anything.
 
 ## CLI and reports
 
@@ -141,9 +104,8 @@ Default checks inspect PATH without executing discovered tools. Optional
 only when you trust the installed program files. Windows command wrappers
 and Store aliases aren't executed. Numeric version strings are extracted
 rather than displaying raw output. Duplicate executable candidates are
-reported without revealing their paths. Environment reports redact full paths, environment
-values, raw manifest text, credentials and raw command output; File Inspector
-reports intentionally contain private relative paths and hashes. Project mode
+reported without revealing their paths. Reports redact full paths, environment
+values, raw manifest text, credentials and raw command output. Project mode
 reads only the selected known manifests/Composer lockfile and lockfile metadata,
 not project scripts. No telemetry or external network traffic is designed into
 DevDoctor; third-party executables run in their normal environment when explicitly

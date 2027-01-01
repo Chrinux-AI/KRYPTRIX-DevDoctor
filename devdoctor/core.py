@@ -33,7 +33,7 @@ TOOLS = {
     "npm": Tool("npm", ("npm",)),
     "php": Tool("PHP", ("php",)),
     "composer": Tool("Composer", ("composer",)),
-    "db": Tool("MariaDB/MySQL client", ("mariadb", "mysql")),
+    "db": Tool("MariaDB/MySQL client", ("mariadb", "mysql"), guidance="Review existing MariaDB/MySQL or XAMPP installations; add the intended client bin directory to PATH only if needed."),
     "java": Tool("Java", ("java",), ("-version",)),
     "adb": Tool("Android Platform Tools (ADB)", ("adb",), ("version",)),
     "docker": Tool("Docker CLI", ("docker",)),

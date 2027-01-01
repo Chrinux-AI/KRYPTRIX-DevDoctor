@@ -41,23 +41,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--check-ports", action="store_true", help="Check known profile-specific IPv4 loopback ports; no external network.")
     parser.add_argument("--format", choices=("text", "json", "html"), default="text")
     parser.add_argument("--output", type=Path, help="Create a new local report file; will not overwrite existing files.")
-    parser.add_argument("--files",type=Path,help="Inspect one selected folder for exact duplicate contents.")
-    parser.add_argument("--copy-to",type=Path,help="Optional separate review-copy destination for File Inspector; dashboard asks before copying.")
     parser.add_argument("--project", type=Path, help="Inspect selected project manifest runtime requirements (read-only).")
     parser.add_argument("--log-dir",type=Path,help="Save completed scan logs in the selected directory. Dashboard defaults to devdoctor-logs.")
     parser.add_argument("--dashboard", action="store_true", help="Open an interactive local diagnostic dashboard.")
     parser.add_argument("--strict", action="store_true", help="Exit 1 when a tool is missing or a warning occurs.")
     args = parser.parse_args(argv)
-    if args.copy_to and not args.files:
-        parser.error("--copy-to requires --files.")
-    if args.files is not None:
-        if args.project or args.profile or args.versions or args.check_ports or args.strict or args.output or args.format!="text":
-            parser.error("--files is a separate workspace; use --dashboard, optional --copy-to and --log-dir.")
-        from .file_dashboard import launch_file_dashboard,FILE_LOG_DIR
-        try:
-            return launch_file_dashboard(args.files,args.log_dir or FILE_LOG_DIR,args.copy_to)
-        except (OSError,ValueError):
-            parser.error("Choose an accessible real source folder and a review destination outside it.")
     profiles = list(PROFILE_TOOLS) if "all" in (args.profile or []) else (args.profile or ["base"])
     if args.project is not None:
         try:

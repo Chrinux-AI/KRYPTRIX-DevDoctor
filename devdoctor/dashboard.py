@@ -157,9 +157,9 @@ class LocalServer(ThreadingHTTPServer):
     daemon_threads=True
     allow_reuse_address=False
 
-def make_server(session:Session,page=None):
+def make_server(session:Session):
     token=secrets.token_urlsafe(32)
-    if page is None:page=render_dashboard(session.versions,session.ports,session.project is not None)
+    page=render_dashboard(session.versions,session.ports,session.project is not None)
     prefix=f"/session/{token}/"
     class Handler(BaseHTTPRequestHandler):
         def log_message(self,*args):
@@ -191,11 +191,7 @@ def make_server(session:Session,page=None):
             if self.headers.get("Content-Length","0")!="0":return self.reply(400)
             if self.path==prefix+"scan":
                 return self.reply(202 if session.start() else 409)
-            if self.path==prefix+"copy" and hasattr(session,"start_copy"):
-                return self.reply(202 if session.start_copy() else 409)
             if self.path==prefix+"stop":
-                if hasattr(session,"start_copy") and session.snapshot()["state"] in ("running","copying"):
-                    return self.reply(409)
                 self.reply(200)
                 threading.Thread(target=self.server.shutdown,daemon=True).start()
                 return
