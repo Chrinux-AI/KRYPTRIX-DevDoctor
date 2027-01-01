@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-label="DevDoctor diagnostic mark"><defs>
+<linearGradient id="metal" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#955244"/><stop offset=".56" stop-color="#D47D8D"/><stop offset="1" stop-color="#F89EAC"/></linearGradient>
+<linearGradient id="pulse" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#F7DECF"/><stop offset=".45" stop-color="#D6ABD4"/><stop offset="1" stop-color="#B575DE"/></linearGradient>
+<linearGradient id="surface" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#1A0716"/><stop offset="1" stop-color="#20182E"/></linearGradient>
+</defs><g fill="none"><path fill="url(#metal)" d="M45 42H133L211 103V153L133 214H45V170H82V178H121L175 136V120L121 78H82V104H45Z"/>
+<path d="M43 135H80L96 111L115 158L132 135H153" stroke="url(#pulse)" stroke-width="12" stroke-linejoin="miter" stroke-linecap="square"/>
+</g></svg>

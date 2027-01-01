@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 from . import __version__
 from .core import PROFILE_TOOLS, scan
+from .project import add_project, project_profiles
 
 def render_text(report: dict) -> str:
     lines = [f"KRYPTRIX DevDoctor v{__version__}", f"{report['platform']} / {report['architecture']}",
@@ -39,10 +40,24 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--check-ports", action="store_true", help="Check known profile-specific IPv4 loopback ports; no external network.")
     parser.add_argument("--format", choices=("text", "json", "html"), default="text")
     parser.add_argument("--output", type=Path, help="Create a new local report file; will not overwrite existing files.")
+    parser.add_argument("--project", type=Path, help="Inspect selected project manifest runtime requirements (read-only).")
+    parser.add_argument("--dashboard", action="store_true", help="Open an interactive local diagnostic dashboard.")
     parser.add_argument("--strict", action="store_true", help="Exit 1 when a tool is missing or a warning occurs.")
     args = parser.parse_args(argv)
     profiles = list(PROFILE_TOOLS) if "all" in (args.profile or []) else (args.profile or ["base"])
+    if args.project is not None:
+        try:
+            profiles = list(dict.fromkeys(profiles + project_profiles(args.project)))
+        except (ValueError,OSError):
+            parser.error("Choose an existing project directory.")
+    if args.dashboard:
+        if args.output or args.strict or args.format != "text":
+            parser.error("--dashboard cannot be combined with --output, --strict or non-text --format.")
+        from .dashboard import launch
+        return launch(profiles,args.versions,args.check_ports,args.project)
     report = scan(profiles, probe_versions=args.versions, check_ports=args.check_ports)
+    if args.project is not None:
+        add_project(report,args.project)
     out = {"text": render_text, "json": lambda r: json.dumps(r, indent=2) + "\n", "html": render_html}[args.format](report)
     try:
         if args.output:
@@ -54,7 +69,7 @@ def main(argv: list[str] | None = None) -> int:
     except OSError:
         print("Error: could not create report (existing or inaccessible file).", file=sys.stderr)
         return 2
-    return int(args.strict and any(f["status"] in {"missing", "warning"} for f in report["findings"]))
+    return int(args.strict and any(f["status"] in {"missing", "warning", "incompatible"} for f in report["findings"]))
 
 if __name__ == "__main__":
     raise SystemExit(main())

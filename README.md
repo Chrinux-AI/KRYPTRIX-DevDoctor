@@ -1,27 +1,43 @@
+<p align="center"><img src="assets/devdoctor-mark.svg" width="100" alt="DevDoctor diagnostic mark"></p>
+
 # KRYPTRIX DevDoctor
 
-**Know what's missing before debugging your application.**
+**Diagnose. Review. Verify.** Local developer environment intelligence.
 
-DevDoctor is a lightweight, local developer-environment diagnostic tool. It
-checks whether common tools can be found in PATH, reports duplicate or
-invalid entries, optionally checks installed versions and selected loopback
-ports, and produces shareable, intentionally redacted text, JSON or HTML
-reports. It never installs anything or changes your configuration.
+DevDoctor helps developers diagnose tooling and runtime mismatches before
+debugging an application. It checks PATH, duplicate or missing installations,
+selected project manifests, runtime constraints and lockfile conflicts. A live
+browser dashboard shows actual scan stages, findings, repair guidance and
+whether a later scan verifies a fix. No automatic changes or installations.
 
 ## Quick start
 
-Python 3.10+ is the only runtime requirement. From a terminal in the cloned
-repository:
+Python 3.10+ is the only runtime requirement (Python 3.11+ for TOML project
+analysis). Clone once, then launch the dashboard:
 
-```shell
+```powershell
 git clone https://github.com/Chrinux-AI/KRYPTRIX-DevDoctor.git
 cd KRYPTRIX-DevDoctor
-python -m devdoctor --profile web --profile php
+py -3 -m devdoctor --profile all --dashboard
 ```
 
-On Ubuntu, use `python3` if that is the installed command. On Windows, `py -3`
-is another option. Optional local virtual environment installation:
-`python -m pip install .`, then use `devdoctor`.
+On Linux, use `python3` instead of `py -3`. Click **Start diagnostic** in
+your browser. A real local scan runs and each check appears in the dashboard.
+Use search, status filters, the scan activity panel and JSON export. After
+manually applying a suggested fix, click **Verify fixes / re-scan**.
+End the session with the browser button or Ctrl+C in the launch terminal.
+
+To inspect a project and compare trusted installed runtime versions, specify
+the project folder:
+
+```powershell
+py -3 -m devdoctor --project "C:\path\to\project" --versions --dashboard
+```
+
+The default never executes discovered tools. Use `--versions` only when
+you trust your PATH installations. `--check-ports` optionally checks known
+local TCP ports. For version mismatches the dashboard identifies the failing
+constraint rather than just the presence of an executable.
 
 | Profile | Tools checked |
 | --- | --- |
@@ -31,35 +47,62 @@ is another option. Optional local virtual environment installation:
 | android | Git, Java, ADB |
 | containers | Git, Docker CLI |
 
+### Project-aware checks (v0.2.0)
+
+- `package.json`: Node/npm engines, conflicting recognized lockfiles and
+  declared package manager.
+- `composer.json`: PHP constraints, extension declaration count, platform
+  override warning and Composer lockfile presence.
+- `composer.lock`: detects incompatibility between the selected PHP runtime
+  and numeric locked package PHP requirements, including dev packages.
+- `pyproject.toml`: compares the Python running DevDoctor to requires-python
+  (on Python 3.11+; no extra TOML dependency on Python 3.10).
+
+The constraint evaluator implements a conservative numeric subset of npm,
+Composer and PEP 440 constraints (comparisons, supported caret/tilde ranges,
+supported alternatives). Complex, wildcard and prerelease forms are reported
+as unknown, not guessed. Manifest parsing is bounded to 1 MiB per file and
+does not run scripts or install packages. Lockfile presence is not proof of
+dependency integrity. This is not a dependency vulnerability scanner.
+
+## CLI and reports
+
 ```shell
 python -m devdoctor --profile all --format json --output report.json
 python -m devdoctor --profile php --check-ports --format html --output report.html
-python -m devdoctor --profile web --versions
+python -m devdoctor --project . --versions
 python -m devdoctor --profile base --strict
 ```
 
-Open the HTML report in your browser. Reports refuse to overwrite existing
-files. `--strict` exits 1 on missing tools or warnings, 0 otherwise; invalid
-arguments or report write errors exit 2.
+Reports refuse to overwrite existing files. `--strict` exits 1 on missing
+tools, incompatible requirements or warnings, 0 otherwise. Unknown means
+manual verification needed. Invalid arguments or report write errors exit 2.
+Optional local virtual environment installation: `python -m pip install .`,
+then use `devdoctor`.
 
 ## Scope and safety
 
 Default checks inspect PATH without executing discovered tools. Optional
-`--versions` executes only fixed version arguments with a short timeout;
-use it only when you trust the installed program files. Windows command
-wrappers and Store aliases aren't executed. Numeric version strings are
-extracted rather than displaying raw output. Multiple executable candidates
-are reported without revealing their paths. Results do not read or export
-environment values, system hostnames, user names, credentials, file contents,
-database records or full executable paths; the PATH variable is read only
-to locate executables. No telemetry or external network traffic is designed
-into DevDoctor itself; a third-party executable runs in its normal environment
-when version checks are explicitly enabled.
+`--versions` executes fixed version arguments with a short timeout; use it
+only when you trust the installed program files. Windows command wrappers
+and Store aliases aren't executed. Numeric version strings are extracted
+rather than displaying raw output. Duplicate executable candidates are
+reported without revealing their paths. Reports redact full paths, environment
+values, raw manifest text, credentials and raw command output. Project mode
+reads only the selected known manifests/Composer lockfile and lockfile metadata,
+not project scripts. No telemetry or external network traffic is designed into
+DevDoctor; third-party executables run in their normal environment when explicitly
+enabled.
 
-Optional ports are a small fixed set for the selected profile, restricted to
-IPv4 loopback (127.0.0.1); an accepting socket is not proof of service identity,
-proper authentication, or a healthy application. No remote scanning or
-automatic fixes. A missing check is a finding, not a command to install.
+The dashboard binds to a random port on IPv4 loopback only, with a unique
+session capability, host/origin checks and a static content-security policy.
+No arbitrary command execution, configuration changes or remote access.
+The session URL is private; do not share it. Close the session when finished.
+A rescan verifies changes in observed findings, not the cause of a repair.
+
+Port checks are restricted to 127.0.0.1; an accepting socket is not proof of
+service identity, proper authentication or a healthy application. No remote
+scanning or automatic fixes. A missing check is a finding, not a command to install.
 
 ## Development
 
@@ -67,9 +110,9 @@ automatic fixes. A missing check is a finding, not a command to install.
 python -m unittest discover -s tests -v
 ```
 
-The CI configuration runs the suite on Ubuntu and Windows. This is an initial
-v0.1.0 release, not a production certification or evidence of widespread
-adoption. Contributions and reproducible issue reports are welcome.
+The CI configuration runs the suite on Ubuntu and Windows. DevDoctor is
+an early-stage open-source utility, not a production certification.
+Contributions and reproducible issue reports are welcome.
 
 ## License
 

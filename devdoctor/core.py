@@ -115,7 +115,7 @@ def inspect_tool(tool: Tool, directories: Iterable[str], probe_versions: bool = 
         return Finding("tool", tool.name, "warning", "Version command failed or timed out." + plural,
                        "Verify the installation using its official instructions.")
     match = VERSION.search(result.stdout[:8192].decode("utf-8", errors="replace"))
-    if result.returncode or not match:
+    if result.returncode or not match or re.match(r"[-+]|(?:rc|dev|alpha|beta|a|b)\d", result.stdout[:8192].decode("utf-8", errors="replace")[match.end():], re.I):
         return Finding("tool", tool.name, "warning", "Version could not be verified." + plural,
                        "Check the executable manually.")
     return Finding("tool", tool.name, "present", f"Version {match.group(1)}." + plural, advice)
@@ -134,10 +134,12 @@ def inspect_port(port: int) -> Finding:
     return Finding("port", str(port), "not_listening", f"{PORT_NAMES[port]}: no TCP connection established.",
                    "Start the service only if your project needs it.")
 
-def scan(profiles: Iterable[str], *, probe_versions: bool = False, check_ports: bool = False) -> dict:
+def scan(profiles: Iterable[str], *, probe_versions: bool = False, check_ports: bool = False, progress=None) -> dict:
     chosen = tuple(dict.fromkeys(profiles))
     if not chosen or any(p not in PROFILE_TOOLS for p in chosen):
         raise ValueError("Choose at least one known profile.")
+    if progress:
+        progress("Checking PATH hygiene", None)
     dirs, rejected, duplicates = path_directories()
     flags = []
     if rejected:
@@ -148,10 +150,24 @@ def scan(profiles: Iterable[str], *, probe_versions: bool = False, check_ports: 
                         " ".join(flags) if flags else "No ignored or duplicate entries.",
                         "Review PATH configuration; no edits made." if flags else "")]
     keys = tuple(dict.fromkeys(k for p in chosen for k in PROFILE_TOOLS[p]))
-    findings += [inspect_tool(TOOLS[key], dirs, probe_versions) for key in keys]
+    if progress:
+        progress(None, asdict(findings[0]))
+    for key in keys:
+        if progress:
+            progress("Checking " + TOOLS[key].name, None)
+        finding = inspect_tool(TOOLS[key], dirs, probe_versions)
+        findings.append(finding)
+        if progress:
+            progress(None, asdict(finding))
     if check_ports:
         ports = sorted({port for p in chosen for port in PROFILE_PORTS[p]})
-        findings += [inspect_port(port) for port in ports]
+        for port in ports:
+            if progress:
+                progress(f"Checking local port {port}", None)
+            finding = inspect_port(port)
+            findings.append(finding)
+            if progress:
+                progress(None, asdict(finding))
     return {"schema_version": 1, "profiles": list(chosen),
             "platform": platform.system(), "architecture": platform.machine(),
             "version_probes": probe_versions, "loopback_checks": check_ports,
