@@ -23,7 +23,7 @@ def save_log(directory: Path, report: dict, events: list[dict], verified: list[s
     name = f"devdoctor-{stamp}-{secrets.token_hex(4)}.json"
     target = directory / name
     payload = {"log_schema": 1, "started_at_utc": started_at, "finished_at_utc": utc_now(),
-               "scan_status": "complete", "activity": events,
+               "scan_status": "partial" if report.get("status")=="partial" else "complete", "activity": events,
                "verified_positive_results": verified, "report": report}
     raw = (json.dumps(payload, ensure_ascii=True, indent=2) + "\n").encode("utf-8")
     # Exclusive create prevents overwriting an earlier report or following an existing link.

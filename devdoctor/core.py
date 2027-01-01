@@ -114,7 +114,11 @@ def inspect_tool(tool: Tool, directories: Iterable[str], probe_versions: bool = 
     except (OSError, subprocess.TimeoutExpired):
         return Finding("tool", tool.name, "warning", "Version command failed or timed out." + plural,
                        "Verify the installation using its official instructions.")
-    match = VERSION.search(result.stdout[:8192].decode("utf-8", errors="replace"))
+    version_text = result.stdout[:8192].decode("utf-8", errors="replace")
+    match = VERSION.search(version_text)
+    if tool.name == "Git" and not match:
+        # Git for Windows reports e.g. 2.52.0.windows.1.
+        match = re.search(r"\bgit version (\d+\.\d+\.\d+)\.windows\.\d+(?=\s|$)", version_text, re.I)
     if result.returncode or not match or re.match(r"[-+]|(?:rc|dev|alpha|beta|a|b)\d", result.stdout[:8192].decode("utf-8", errors="replace")[match.end():], re.I):
         return Finding("tool", tool.name, "warning", "Version could not be verified." + plural,
                        "Check the executable manually.")
