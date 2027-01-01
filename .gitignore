@@ -7,3 +7,6 @@ dist/
 report.html
 report.json
 report.txt
+
+# Private local scan history
+devdoctor-logs/

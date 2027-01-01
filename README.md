@@ -27,6 +27,17 @@ Use search, status filters, the scan activity panel and JSON export. After
 manually applying a suggested fix, click **Verify fixes / re-scan**.
 End the session with the browser button or Ctrl+C in the launch terminal.
 
+### Local diagnostic history (v0.2.1)
+
+Each completed dashboard scan automatically creates a uniquely dated JSON log
+under `devdoctor-logs/` in the launch directory. The dashboard displays a
+confirmed filename or a save error. Re-scans preserve earlier logs and
+record observed fixes, UTC timestamps, actual check activity and the full
+redacted report. These logs stay local; the default directory is gitignored.
+Use `--log-dir PATH` to choose another folder, including for CLI scans.
+The utility does not automatically delete or upload logs; if you choose a
+custom folder inside a Git project, exclude that folder yourself.
+
 To inspect a project and compare trusted installed runtime versions, specify
 the project folder:
 
@@ -97,6 +108,8 @@ enabled.
 The dashboard binds to a random port on IPv4 loopback only, with a unique
 session capability, host/origin checks and a static content-security policy.
 No arbitrary command execution, configuration changes or remote access.
+Completed dashboard scans intentionally write local log files; CLI scans
+write logs only with `--log-dir`.
 The session URL is private; do not share it. Close the session when finished.
 A rescan verifies changes in observed findings, not the cause of a repair.
 

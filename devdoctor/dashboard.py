@@ -12,20 +12,21 @@ from pathlib import Path
 from . import __version__
 from .core import scan
 from .project import add_project
+from .history import DEFAULT_LOG_DIR, save_log, utc_now
 
 # Static script: every dynamic string is assigned through textContent, never HTML.
 SCRIPT = r"""
 'use strict';
 const $=id=>document.getElementById(id);
 const start=$('start'), stop=$('stop'), filter=$('filter'), query=$('search');
-let current={state:'idle',stage:'Ready to scan',findings:[],verified:[],events:[]}, pollBusy=false, ended=false;
+let current={state:'idle',stage:'Ready to scan',findings:[],verified:[],events:[],log_status:'pending',log_file:null}, pollBusy=false, ended=false;
 const token=location.pathname.split('/')[2];
 const endpoint=(name)=>location.pathname+name;
 const get=(name,method='GET')=>fetch(endpoint(name),{method,cache:'no-store',credentials:'omit',headers:{'X-DevDoctor-Session':token}});
 function el(tag,text,cls){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;}
 const blocking=new Set(['missing','incompatible','warning']);
 function draw(){
-  const {state,stage,findings,verified,events}=current;
+  const {state,stage,findings,verified,events,log_status,log_file}=current;
   $('phase').textContent=stage;
   $('state').textContent=state==='running'?'LIVE SCAN':state==='complete'?'SCAN COMPLETE':state==='error'?'SCAN FAILED':'READY';
   $('indicator').classList.toggle('running',state==='running');
@@ -35,6 +36,7 @@ function draw(){
   for(const f of findings){if(blocking.has(f.status))counts.issues++;else if(['present','compatible','listening'].includes(f.status))counts.present++;else counts.unknown++;}
   $('total').textContent=findings.length;$('passed').textContent=counts.present;$('issues').textContent=counts.issues;$('unknown').textContent=counts.unknown;
   $('verified').textContent=verified.length?verified.length+' previous issue(s) now report a positive result: '+verified.join(', ')+'. Review the evidence below.':'No previous resolved issues verified in this session.';
+  $('log-status').textContent=log_status==='saved'?'Saved: '+log_file:log_status==='failed'?'Log could not be saved. Check the selected log folder and permissions.':state==='running'?'Log will be saved after the scan completes.':'No completed scan log yet.';
   $('timeline').replaceChildren();
   for(const event of events){$('timeline').append(el('li',event));}
   $('rows').replaceChildren();
@@ -82,17 +84,22 @@ def render_dashboard(version_probes:bool, ports:bool, project:bool) -> bytes:
 <section class="hero"><div><div class="brand">DEVELOPER ENVIRONMENT INTELLIGENCE</div><h2>Diagnose. Review. Verify.</h2><p>{options}</p></div><div class="actions"><button id="start" class="primary">Start diagnostic</button><button id="stop">End session</button></div></section>
 <section class="live" aria-live="polite"><div id="indicator" class="indicator" aria-hidden="true"></div><div class="stage"><div id="state" class="brand">READY</div><div id="phase" class="phase">Ready to scan</div><div id="progress" class="progress"></div></div></section>
 <div class="grid"><div class="metric"><strong id="total">0</strong><span>Checks reported</span></div><div class="metric good"><strong id="passed">0</strong><span>Present / compatible</span></div><div class="metric issue"><strong id="issues">0</strong><span>Issues / warnings</span></div><div class="metric unknown"><strong id="unknown">0</strong><span>Unknown / not listening</span></div></div>
-<details class="review"><summary>Actual scan activity</summary><ol id="timeline"></ol></details><div class="review"><strong>Fix verification</strong><p id="verified">No previous resolved issues verified in this session.</p>Apply the recommended steps yourself, then verify with a fresh scan. DevDoctor does not install or alter your system.</div>
+<details class="review"><summary>Actual scan activity</summary><ol id="timeline"></ol></details><div class="review"><strong>Diagnostic log</strong><p id="log-status" role="status">No completed scan log yet.</p>Each completed scan saves a new dated JSON log in the configured local folder.</div><div class="review"><strong>Fix verification</strong><p id="verified">No previous resolved issues verified in this session.</p>Apply the recommended steps yourself, then verify with a fresh scan. DevDoctor does not install or alter your system.</div>
 <div class="toolbar"><h2>Diagnostic findings</h2><div class="controls"><input id="search" placeholder="Search checks" aria-label="Search checks"><select id="filter" aria-label="Filter findings"><option value="all">All findings</option><option value="issues">Issues only</option><option value="positive">Present / compatible</option><option value="unknown">Unknown</option></select><button id="export">Export JSON</button></div></div><section id="rows" aria-label="Diagnostic findings"></section>
 <footer>Local-only session. No remote scans, telemetry, raw command output or silent repairs. Status describes observed checks, not a security certification. Close with End session or Ctrl+C in the launch terminal.</footer></main><script type="text/javascript">{SCRIPT}</script></body></html>"""
     return document.encode("utf-8")
 
 class Session:
-    def __init__(self, profiles, versions, ports, project):
+    def __init__(self, profiles, versions, ports, project, log_dir=None):
         self.profiles=profiles
         self.versions=versions
         self.ports=ports
         self.project=project
+        self.log_dir=log_dir
+        self.log_status='pending'
+        self.log_file=None
+        self.started_at=None
+        self.timed_events=[]
         self.lock=threading.Lock()
         self.state="idle"
         self.stage="Ready to scan"
@@ -103,18 +110,21 @@ class Session:
         self.previous={}
     def snapshot(self):
         with self.lock:
-            return dict(state=self.state,stage=self.stage,findings=list(self.findings),verified=list(self.verified),events=list(self.events),report=self.report)
+            return dict(state=self.state,stage=self.stage,findings=list(self.findings),verified=list(self.verified),events=list(self.events),report=self.report,log_status=self.log_status,log_file=self.log_file)
     def progress(self,stage,row):
         with self.lock:
             if stage is not None:
                 self.stage=stage
                 self.events.append(stage)
-            if row is not None:self.findings.append(row)
+                self.timed_events.append({'at_utc':utc_now(),'stage':stage})
+            if row is not None:
+                self.findings.append(row)
+                self.timed_events.append({'at_utc':utc_now(),'check':row['name'],'status':row['status']})
     def start(self):
         with self.lock:
             if self.state=="running":return False
             self.previous={(f["kind"],f["name"]):f["status"] for f in self.findings} if self.state=="complete" else {}
-            self.state="running";self.stage="Preparing diagnostic";self.findings=[];self.verified=[];self.report=None;self.events=[]
+            self.state="running";self.stage="Preparing diagnostic";self.findings=[];self.verified=[];self.report=None;self.events=[];self.timed_events=[];self.log_status='pending';self.log_file=None;self.started_at=utc_now()
         threading.Thread(target=self._work,daemon=True).start()
         return True
     def _work(self):
@@ -124,6 +134,20 @@ class Session:
             with self.lock:
                 self.report=report
                 self.verified=[f["name"] for f in report["findings"] if self.previous.get((f["kind"],f["name"])) in ("missing","warning","incompatible") and f["status"] in ("present","compatible","listening")]
+                self.events.append("Diagnostic checks complete")
+                self.timed_events.append({"at_utc":utc_now(),"stage":"Diagnostic checks complete"})
+                if self.log_dir is not None:
+                    self.stage="Saving diagnostic log"
+                    self.events.append(self.stage)
+            log_status,log_file="pending",None
+            if self.log_dir is not None:
+                try:
+                    log_file=save_log(self.log_dir,report,self.timed_events,self.verified,started_at=self.started_at)
+                    log_status="saved"
+                except OSError:
+                    log_status="failed"
+            with self.lock:
+                self.log_status,self.log_file=log_status,log_file
                 self.state="complete";self.stage="Diagnostic complete";self.events.append(self.stage)
         except Exception:
             with self.lock:
@@ -175,10 +199,11 @@ def make_server(session:Session):
     server=LocalServer(("127.0.0.1",0),Handler)
     return server,f"http://127.0.0.1:{server.server_port}{prefix}"
 
-def launch(profiles,versions=False,ports=False,project:Path|None=None):
-    with_server,url=make_server(Session(profiles,versions,ports,project))
+def launch(profiles,versions=False,ports=False,project:Path|None=None,log_dir:Path=DEFAULT_LOG_DIR):
+    with_server,url=make_server(Session(profiles,versions,ports,project,log_dir))
     print("DevDoctor local dashboard:",url,flush=True)
     print("Select Start diagnostic in your browser. End session or press Ctrl+C to stop.",flush=True)
+    print("Completed-scan logs:",log_dir.resolve(),flush=True)
     try:
         webbrowser.open(url,new=1)
         with_server.serve_forever(poll_interval=.15)

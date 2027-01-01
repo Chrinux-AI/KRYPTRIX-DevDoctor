@@ -8,6 +8,7 @@ from pathlib import Path
 from . import __version__
 from .core import PROFILE_TOOLS, scan
 from .project import add_project, project_profiles
+from .history import DEFAULT_LOG_DIR,save_log,utc_now
 
 def render_text(report: dict) -> str:
     lines = [f"KRYPTRIX DevDoctor v{__version__}", f"{report['platform']} / {report['architecture']}",
@@ -41,6 +42,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--format", choices=("text", "json", "html"), default="text")
     parser.add_argument("--output", type=Path, help="Create a new local report file; will not overwrite existing files.")
     parser.add_argument("--project", type=Path, help="Inspect selected project manifest runtime requirements (read-only).")
+    parser.add_argument("--log-dir",type=Path,help="Save completed scan logs in the selected directory. Dashboard defaults to devdoctor-logs.")
     parser.add_argument("--dashboard", action="store_true", help="Open an interactive local diagnostic dashboard.")
     parser.add_argument("--strict", action="store_true", help="Exit 1 when a tool is missing or a warning occurs.")
     args = parser.parse_args(argv)
@@ -54,10 +56,22 @@ def main(argv: list[str] | None = None) -> int:
         if args.output or args.strict or args.format != "text":
             parser.error("--dashboard cannot be combined with --output, --strict or non-text --format.")
         from .dashboard import launch
-        return launch(profiles,args.versions,args.check_ports,args.project)
-    report = scan(profiles, probe_versions=args.versions, check_ports=args.check_ports)
+        return launch(profiles,args.versions,args.check_ports,args.project,args.log_dir or DEFAULT_LOG_DIR)
+    started_at=utc_now()
+    events=[]
+    def progress(stage,row):
+        if stage is not None:events.append({"at_utc":utc_now(),"stage":stage})
+        if row is not None:events.append({"at_utc":utc_now(),"check":row["name"],"status":row["status"]})
+    report = scan(profiles, probe_versions=args.versions, check_ports=args.check_ports, progress=progress if args.log_dir else None)
     if args.project is not None:
-        add_project(report,args.project)
+        add_project(report,args.project,progress if args.log_dir else None)
+    if args.log_dir:
+        try:
+            name=save_log(args.log_dir,report,events,[],started_at=started_at)
+            print("Diagnostic log saved: "+name,file=sys.stderr)
+        except OSError:
+            print("Error: diagnostic log could not be saved.",file=sys.stderr)
+            return 2
     out = {"text": render_text, "json": lambda r: json.dumps(r, indent=2) + "\n", "html": render_html}[args.format](report)
     try:
         if args.output:
